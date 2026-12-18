@@ -16,14 +16,43 @@ export function buildApp() {
     bodyLimit: 1024 * 1024, // 1 MB — a full sync payload is far smaller
   });
 
-  // The mobile app is not a browser, so CORS is only needed for the web build.
+  // Basic browser hardening and CORS. Auth endpoints are also throttled per
+  // client IP; production deployments should additionally rate-limit at the edge.
+  const authWindows = new Map<string, { start: number; count: number }>();
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Access-Control-Allow-Origin', config.publicOrigin);
     reply.header('Access-Control-Allow-Headers', 'authorization,content-type');
     reply.header('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('Cache-Control', 'no-store');
 
     if (request.method === 'OPTIONS') {
       return reply.code(204).send();
+    }
+
+    if (request.url.startsWith('/auth/request-code') || request.url.startsWith('/auth/verify')) {
+      const isVerify = request.url.startsWith('/auth/verify');
+      const windowMs = isVerify ? 15 * 60_000 : 60 * 60_000;
+      const limit = isVerify ? 30 : 20;
+      const key = `${isVerify ? 'verify' : 'request'}:${request.ip}`;
+      const now = Date.now();
+      let window = authWindows.get(key);
+      if (!window || now - window.start >= windowMs) {
+        window = { start: now, count: 0 };
+        authWindows.set(key, window);
+      }
+      window.count += 1;
+      // Bound memory usage when clients generate many distinct IP keys.
+      if (authWindows.size > 10_000) {
+        for (const [storedKey, value] of authWindows) {
+          if (now - value.start >= windowMs) authWindows.delete(storedKey);
+        }
+      }
+      if (window.count > limit) {
+        reply.header('Retry-After', String(Math.max(1, Math.ceil((windowMs - (now - window.start)) / 1000))));
+        return reply.code(429).send({ error: 'Too many attempts. Please try again later.' });
+      }
     }
   });
 

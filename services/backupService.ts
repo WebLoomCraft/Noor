@@ -77,11 +77,26 @@ export function parseBackup(raw: string): BackupDocument {
   if (!parsed || parsed.format !== BACKUP_FORMAT) {
     throw new Error('This file is not an IslamicGuide backup.');
   }
-  if (typeof parsed.version !== 'number' || parsed.version > BACKUP_VERSION) {
-    throw new Error('This backup was made by a newer version of the app.');
+  if (!Number.isInteger(parsed.version) || (parsed.version as number) < 1 || (parsed.version as number) > BACKUP_VERSION) {
+    throw new Error('This backup version is not supported.');
   }
-  if (!parsed.data || typeof parsed.data !== 'object') {
+  if (!parsed.data || typeof parsed.data !== 'object' || Array.isArray(parsed.data)) {
     throw new Error('The backup file is missing its data.');
+  }
+  // Treat imported backups as untrusted input. Restrict writes to known keys,
+  // require JSON values, and cap total size before the restore path touches storage.
+  const allowed = new Set<string>(USER_DATA_KEYS);
+  let totalBytes = 0;
+  for (const [key, value] of Object.entries(parsed.data)) {
+    if (!allowed.has(key) || typeof value !== 'string') {
+      throw new Error('The backup contains unsupported data.');
+    }
+    totalBytes += value.length;
+    if (totalBytes > 10 * 1024 * 1024) throw new Error('The backup file is too large.');
+    try { JSON.parse(value); } catch { throw new Error('The backup contains invalid data.'); }
+  }
+  if (typeof parsed.createdAt !== 'string' || !Number.isFinite(Date.parse(parsed.createdAt))) {
+    throw new Error('The backup has an invalid creation date.');
   }
   return parsed as BackupDocument;
 }
