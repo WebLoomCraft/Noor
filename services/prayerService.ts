@@ -1,4 +1,22 @@
 const ALADHAN_BASE = 'https://api.aladhan.com/v1';
+const ALADHAN_TIMEOUT_MS = 10_000;
+
+/** Shared timeout and API-level error handling for every AlAdhan request. */
+export async function fetchAlAdhanData<T = any>(path: string): Promise<T> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), ALADHAN_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${ALADHAN_BASE}${path}`, { signal: controller.signal });
+    if (!response.ok) throw new Error(`AlAdhan request failed (${response.status}).`);
+    const payload = await response.json();
+    if (payload?.code !== 200 || payload?.data == null) {
+      throw new Error('AlAdhan returned an invalid response.');
+    }
+    return payload.data as T;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 export interface PrayerTimes {
   // AlAdhan returns a string per timing; the index signature keeps the object
@@ -73,13 +91,10 @@ export async function fetchPrayerTimesByCoords(
   const today = new Date();
   const dateStr = `${today.getDate()}-${today.getMonth() + 1}-${today.getFullYear()}`;
   
-  const response = await fetch(
-    `${ALADHAN_BASE}/timings/${dateStr}?latitude=${latitude}&longitude=${longitude}&method=${method}&school=${school}`
+  const data = await fetchAlAdhanData<PrayerTimesData>(
+    `/timings/${dateStr}?latitude=${latitude}&longitude=${longitude}&method=${method}&school=${school}`
   );
-  
-  if (!response.ok) throw new Error('Failed to fetch prayer times');
-  const data = await response.json();
-  return normalizePrayerTimesData(data.data);
+  return normalizePrayerTimesData(data);
 }
 
 export async function fetchPrayerTimesByCity(
@@ -91,13 +106,10 @@ export async function fetchPrayerTimesByCity(
   const today = new Date();
   const dateStr = `${today.getDate()}-${today.getMonth() + 1}-${today.getFullYear()}`;
   
-  const response = await fetch(
-    `${ALADHAN_BASE}/timingsByCity/${dateStr}?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}&method=${method}&school=${school}`
+  const data = await fetchAlAdhanData<PrayerTimesData>(
+    `/timingsByCity/${dateStr}?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}&method=${method}&school=${school}`
   );
-  
-  if (!response.ok) throw new Error('Failed to fetch prayer times');
-  const data = await response.json();
-  return normalizePrayerTimesData(data.data);
+  return normalizePrayerTimesData(data);
 }
 
 export async function fetchMonthlyPrayerTimes(
@@ -107,14 +119,11 @@ export async function fetchMonthlyPrayerTimes(
   month: number,
   method: number = 3
 ): Promise<PrayerTimesData[]> {
-  const response = await fetch(
-    `${ALADHAN_BASE}/calendar/${year}/${month}?latitude=${latitude}&longitude=${longitude}&method=${method}`
+  const data = await fetchAlAdhanData<PrayerTimesData[]>(
+    `/calendar/${year}/${month}?latitude=${latitude}&longitude=${longitude}&method=${method}`
   );
-  
-  if (!response.ok) throw new Error('Failed to fetch monthly prayer times');
-  const data = await response.json();
   // Normalise every day, otherwise each row still carries "HH:MM (TZ)".
-  return (data.data || []).map((day: PrayerTimesData) => normalizePrayerTimesData(day));
+  return data.map((day: PrayerTimesData) => normalizePrayerTimesData(day));
 }
 
 /** Strips AlAdhan's timezone suffixes so timings are always `HH:MM`. */
@@ -129,10 +138,7 @@ function normalizePrayerTimesData(data: PrayerTimesData): PrayerTimesData {
 export async function fetchHijriDate(date?: Date): Promise<any> {
   const d = date || new Date();
   const dateStr = `${d.getDate()}-${d.getMonth() + 1}-${d.getFullYear()}`;
-  const response = await fetch(`${ALADHAN_BASE}/gToH/${dateStr}`);
-  if (!response.ok) throw new Error('Failed to fetch Hijri date');
-  const data = await response.json();
-  return data.data;
+  return fetchAlAdhanData(`/gToH/${dateStr}`);
 }
 
 export function getNextPrayer(timings: PrayerTimes): { name: string; time: string; minutesLeft: number } | null {

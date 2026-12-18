@@ -9,6 +9,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Spacing, Radius } from '../constants/theme';
 import { useApp } from '../contexts/AppContext';
 import { parseDateKey, toDateKey } from '../lib/date';
+import { fetchAlAdhanData } from '../services/prayerService';
 
 // Islamic events per Hijri month
 const ISLAMIC_EVENTS: Record<number, { day: number; name: string; type: 'major' | 'minor' | 'fasting' | 'special' }[]> = {
@@ -110,10 +111,9 @@ async function getHijriDate(date: Date): Promise<HijriDate | null> {
     const d = date.getDate();
     const m = date.getMonth() + 1;
     const y = date.getFullYear();
-    const response = await fetch(`https://api.aladhan.com/v1/gToH/${d}-${m}-${y}`);
-    const data = await response.json();
-    if (data.data?.hijri) {
-      const h = data.data.hijri;
+    const data = await fetchAlAdhanData<any>(`/gToH/${d}-${m}-${y}`);
+    if (data?.hijri) {
+      const h = data.hijri;
       return {
         day: parseInt(h.day),
         month: parseInt(h.month.number),

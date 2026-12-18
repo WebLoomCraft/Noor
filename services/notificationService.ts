@@ -7,6 +7,7 @@ import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import type { NotificationSettings } from '../contexts/AppContext';
+import { fetchAlAdhanData } from './prayerService';
 
 const GPS_UPDATE_KEY = 'prayer_gps_last_update';
 const GPS_UPDATE_INTERVAL = 23 * 60 * 60 * 1000; // 23 hours
@@ -171,20 +172,10 @@ export async function schedulePrayerNotificationsWithGPS(
 
     // Honour the user's calculation method / madhab instead of always using
     // method 5 (Egyptian), which produced times that disagreed with the Prayer tab.
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-    const res = await Promise.race([
-      fetch(
-        `https://api.aladhan.com/v1/timings?latitude=${latitude}&longitude=${longitude}` +
-        `&method=${calculationMethod}&school=${school}`
-      ),
-      new Promise<never>((_, rej) => {
-        timeoutId = setTimeout(() => rej(new Error('timeout')), 8000);
-      }),
-    ]) as Response;
-    if (timeoutId) clearTimeout(timeoutId);
-
-    const json = await res.json();
-    const timings = json.data?.timings as Record<string, string> | undefined;
+    const payload = await fetchAlAdhanData<{ timings?: Record<string, string> }>(
+      `/timings?latitude=${latitude}&longitude=${longitude}&method=${calculationMethod}&school=${school}`
+    );
+    const timings = payload.timings;
     if (!timings) throw new Error('No timings in response');
 
     // Cache for rate-limiting

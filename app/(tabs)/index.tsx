@@ -10,7 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { Spacing, Radius } from '../../constants/theme';
 import { useApp } from '../../contexts/AppContext';
-import { fetchPrayerTimesByCoords, formatPrayerTime } from '../../services/prayerService';
+import { fetchPrayerTimesByCoords, fetchAlAdhanData, formatPrayerTime } from '../../services/prayerService';
 import { toDateKey } from '../../lib/date';
 import { OFFLINE_HADITHS } from '../../constants/offlineHadithDb';
 import { SURAH_LIST } from '../../constants/quranData';
@@ -223,12 +223,11 @@ export default function HomeScreen() {
   const loadHijriDate = async () => {
     try {
       const now = new Date();
-      const res = await fetch(
-        `https://api.aladhan.com/v1/gToH/${now.getDate()}-${now.getMonth() + 1}-${now.getFullYear()}`
+      const data = await fetchAlAdhanData<any>(
+        `/gToH/${now.getDate()}-${now.getMonth() + 1}-${now.getFullYear()}`
       );
-      const json = await res.json();
-      if (json.data?.hijri) {
-        const h = json.data.hijri;
+      if (data?.hijri) {
+        const h = data.hijri;
         setHijriDate(`${h.day} ${h.month.en} ${h.year} AH`);
       }
     } catch { /* silent */ }
