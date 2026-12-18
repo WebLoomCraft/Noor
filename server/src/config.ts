@@ -58,9 +58,18 @@ export function assertConfig(): void {
   if (config.isProduction) {
     required('DATABASE_URL');
   }
-  if (config.isProduction && config.publicOrigin === '*') {
-    // Not fatal (the API is token-authenticated, not cookie-authenticated),
-    // but worth flagging: cookies would otherwise be exposed cross-origin.
-    console.warn('[config] PUBLIC_ORIGIN is "*" in production');
+  if (config.isProduction) {
+    if (config.publicOrigin === '*') {
+      throw new Error('PUBLIC_ORIGIN must be an explicit HTTPS origin in production.');
+    }
+    let origin: URL;
+    try {
+      origin = new URL(config.publicOrigin);
+    } catch {
+      throw new Error('PUBLIC_ORIGIN must be a valid HTTPS origin in production.');
+    }
+    if (origin.protocol !== 'https:' || origin.origin !== config.publicOrigin.replace(/\/$/, '')) {
+      throw new Error('PUBLIC_ORIGIN must be an HTTPS origin without a path in production.');
+    }
   }
 }
