@@ -10,6 +10,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Spacing, Radius } from '../constants/theme';
 import { useApp } from '../contexts/AppContext';
 import { toDateKey } from '../lib/date';
+import { fetchAlAdhanData } from '../services/prayerService';
 import * as Location from 'expo-location';
 
 const { width } = Dimensions.get('window');
@@ -60,12 +61,11 @@ async function fetchSuhoorIftar(lat: number, lng: number): Promise<SuhoorIftarTi
   try {
     const now = new Date();
     const d = `${String(now.getDate()).padStart(2, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getFullYear()}`;
-    const res = await fetch(`https://api.aladhan.com/v1/timings/${d}?latitude=${lat}&longitude=${lng}&method=3`);
-    const data = await res.json();
-    if (data.data?.timings) {
+    const data = await fetchAlAdhanData<any>(`/timings/${d}?latitude=${lat}&longitude=${lng}&method=3`);
+    if (data?.timings?.Fajr && data?.timings?.Maghrib) {
       return {
-        suhoor: data.data.timings.Fajr,
-        iftar: data.data.timings.Maghrib,
+        suhoor: data.timings.Fajr,
+        iftar: data.timings.Maghrib,
       };
     }
   } catch { /* silent */ }

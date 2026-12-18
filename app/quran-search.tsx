@@ -54,6 +54,19 @@ const POPULAR_SEARCHES = [
 const SEARCH_CACHE_KEY = 'quran_search_cache_v2';
 const HISTORY_KEY = 'quran_search_history_v2';
 const CACHE_TTL = 60 * 60 * 1000; // 1 hour
+const SEARCH_TIMEOUT_MS = 12_000;
+
+async function fetchSearchResponse(url: string): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Quran search failed (${response.status}).`);
+    return response;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -155,9 +168,9 @@ export default function QuranSearchScreen() {
     try {
       const arabic = isArabicText(q);
       const [enRes, arRes] = await Promise.allSettled([
-        fetch(`https://api.alquran.cloud/v1/search/${encodeURIComponent(q)}/all/en.sahih`),
+        fetchSearchResponse(`https://api.alquran.cloud/v1/search/${encodeURIComponent(q)}/all/en.sahih`),
         arabic
-          ? fetch(`https://api.alquran.cloud/v1/search/${encodeURIComponent(q)}/all/quran-uthmani`)
+          ? fetchSearchResponse(`https://api.alquran.cloud/v1/search/${encodeURIComponent(q)}/all/quran-uthmani`)
           : Promise.reject('skip'),
       ]);
 
